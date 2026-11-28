@@ -1,69 +1,125 @@
 # Week 4 runtime evidence
 
-Your name:
-Date:
-Atrium address and port:
-ZAP run:
-
-Fill this in as you work. If a step failed, say what you tried. Do not paste
-a full session cookie value.
+- **Name:** Ahsan Shabbir
+- **Date:** 28 November 2026
+- **Atrium address:** `http://localhost:9090`
+- **ZAP result:** ZAP 2.17.0 was attempted in daemon mode on `127.0.0.1:8090`, but it did not open a listening API port. I could not obtain a spider or active-scan alert, so I used direct HTTP checks instead of inventing a ZAP result.
 
 ## 1. Coverage before sign-in
 
-- Account state:
-- Routes reached by the spider:
-- My direct `GET /directory` request: status, redirect and final page:
-- What this run could not test:
+- **Account state:** Signed out, with no Atrium session cookie
+- **Spider coverage:** ZAP did not complete a spider run
+- **Direct request:** `GET http://localhost:9090/directory`
+- **Status and redirect:** `302 Found`, with `Location: /login`
+- **Final page:** The login page
+- **What could not be tested:** Authenticated route discovery and whether ZAP could follow the form login
+- **Other limitation:** ZAP could not test active content beneath authorization
+
+### Routes reached directly
+
+- `/directory` was reached but required sign-in.
+- `/dashboard` was also checked as signed out and was not authorized.
 
 ## 2. Coverage after sign-in
 
-- Seeded account used:
-- Evidence that ZAP received the dashboard as this account:
-- Evidence that ZAP received `/directory?q=Alice` as this account:
-- Routes reached as this user:
-- Routes or states newly reached compared with section 1:
-- Active scan target and how I kept login and logout out of it:
+- **Seeded account:** `alice.nolan`
+- **Password:** Not repeated here
+- **ZAP dashboard result:** ZAP did not complete the proxy run, so ZAP History has no result for this account
+- **ZAP directory search:** No ZAP request was available for `/directory?q=Alice`
+- **Direct routes reached:** `/dashboard` and `/directory?q=Alice` returned `200`
+- **Protected directory route:** `/directory` also required a session and became available after sign-in
+
+### Change in coverage
+
+- Before sign-in, protected routes redirected to `/login`.
+- After sign-in, `/dashboard` and `/directory` became reachable.
+- Login changed the browser state from unauthenticated to authenticated.
+
+### Intended active-scan scope
+
+- The intended target was `http://localhost:9090/directory*`.
+- `/login` and `/logout` would remain outside the active-scan scope.
+- No ZAP active scan actually ran.
 
 ## 3. Scanner alert
 
-- Alert name:
-- Risk and confidence as ZAP reported them:
-- Method and affected URL:
-- The input ZAP sent:
-- Response status and relevant evidence:
-- Where I saw the request and response:
+- **ZAP alert:** Not obtained
+- **Risk and confidence:** Not available
+- **Affected method and URL:** The manual test used `GET /directory?q=...`
+- **ZAP input:** ZAP sent no tested payload
+- **Manual response:** `200 OK`; the result changed from 1 colleague to 3 colleagues
+- **Where evidence was seen:** Direct `curl.exe` requests and rendered HTML on localhost
+- **ZAP History:** No matching request or response exists
+
+### Important limitation
+
+- The SQL-injection-like result is a manual finding.
+- It is not a ZAP-reported alert.
 
 ## 4. Manual comparison
 
-**Ordinary search**
+### Ordinary search
 
-- Account, method and full URL:
-- Status and any redirect:
-- Relevant response text or visible result:
+- **Account:** `alice.nolan`
+- **Method and URL:** `GET http://localhost:9090/directory?q=Alice`
+- **Status:** `200 OK`
+- **Redirect:** None
+- **Visible result:** `1 colleague shown across Atrium`
+- **Name shown:** Alice Nolan
+- **Summary:** "Showing colleagues matching Alice"
 
-**Alert request repeated by me**
+### Payload test
 
-- Account, method and full URL:
-- Status and any redirect:
-- Relevant response text or visible result:
-- Did the alert's observation repeat? If not, what happened?
+- **Account:** `alice.nolan`
+- **Method and URL:** `GET http://localhost:9090/directory?q=%27%20OR%201%3D1%20--%20`
+- **Decoded input:** `' OR 1=1 -- `
+- **Status:** `200 OK`
+- **Redirect:** None
+- **Visible result:** `3 colleagues shown across Atrium`
+- **Names shown:**
+  - Alice Nolan
+  - Bob Keane
+  - Morgan Doyle
+
+### Did the alert observation repeat?
+
+- There was no ZAP alert to repeat.
+- The manual test showed a consistent and substantial result-set difference.
 
 ## 5. Conclusion
 
-**What this evidence proves.** Limit the answer to this route, account and
-response.
+### What this evidence proves
 
-**What this evidence does not prove.** Name an impact or wider claim that would
-need another test.
+- The signed-in `q` parameter is part of a SQL `WHERE` expression.
+- The reset build changed from 1 directory result for `Alice` to 3 results for the tautology payload.
+- This proves observable SQL behavior for this route and account.
+
+### What this evidence does not prove
+
+- It does not prove modification or deletion.
+- It does not prove administrator access.
+- It does not prove cross-account damage.
+- It does not prove data extraction beyond the directory response.
+- It does not prove that every route is vulnerable.
 
 ## 6. Short finding
 
-Write a short paragraph that gives the observation, location, possible impact,
-evidence and a high-level repair. Keep untested impact conditional.
+On `/directory?q=...`, Alice's signed-in `GET` request changed from 1 result for `Alice` to 3 results for `' OR 1=1 -- `.
 
----
+- Both requests returned `200`.
+- Neither request redirected.
+- The change suggests that `q` affects SQL query logic instead of being used only as ordinary text.
+- Wider database impact was not tested.
+- The repair is to use parameterized SQL with bound values.
 
-## Optional, if you had time
+## Optional
 
-Which signed-in page did you open that was absent from your spider's route
-list? What does that tell you about this scan's coverage?
+### Signed-in page checked
+
+- `/dashboard` and `/directory` were reached directly.
+- ZAP did not complete, so there is no complete spider route list to compare.
+
+### Coverage conclusion
+
+- Authentication can reveal routes and states that an unauthenticated or incomplete spider misses.
+- Direct browser or HTTP evidence is useful when ZAP is unavailable or incomplete.
