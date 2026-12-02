@@ -1,81 +1,126 @@
 # Week 7 API investigation
 
-Your name:
-Date:
-Atrium address and port:
-Atrium version or date of local copy:
-
-Fill this in as you work. Give statuses and short response excerpts. Record
-whether a request carried a session cookie, but never paste its full value
-or a password.
+- **Name:** Ahsan Shabbir
+- **Date:** 28 November 2026
+- **Address:** `http://localhost:9090`
+- **Atrium copy:** 0.1.0, reset on 28 November 2026
 
 ## 1. Original profile request
 
-- Signed-in account:
-- Page that made the request:
-- Method and full API path:
-- Was a session cookie present? (yes/no, value hidden):
-- First response status and content type:
-- Returned ID, username and field names:
-- What did the request ask for, in your own words?
+- **Account:** `alice.nolan`, member role
+- **Page:** `/profile`
+- **JavaScript:** `public/js/profile.js:4-5` reads the hidden `userId` and requests `/api/profile/{id}`.
+- **Request:** `GET /api/profile/17`
+- **Session cookie:** Present in the signed-in request; the value was hidden.
+- **Response:** `200 OK`, `application/json`
+- **Returned fields:** ID, username, display name, email, department, role and biography
+- **Meaning:** The page API asked for Alice's complete profile record identified by ID 17.
 
-## 2. Replayed and changed profile requests
+## 2. Replayed and changed requests
 
-| Request | Account whose session I used | First status | Returned ID and name, or error | Evidence reference |
-|---|---|---|---|---|
-| Repeat of the original path | | | | |
-| Path with one ID changed | | | | |
+| Request | Session account | Status | Meaningful result |
+|---|---|---|---|
+| `GET /api/profile/17` | Alice | 200 | ID 17, Alice Nolan |
+| `GET /api/profile/18` | Alice | 200 | ID 18, Bob Keane |
 
-- What I changed:
-- What stayed the same:
-- Whose record the changed ID names, and how I checked:
-- What the comparison shows:
+- I changed only the ID in the path:
+  - `17` was changed to `18`.
+- Alice's session, HTTP method and route remained the same.
+- The `/18` response included Bob's username, email, department, role and biography.
+- I identified Bob from the returned fields and the reset seed data in `src/db/seed-data.js`.
 
-## 3. Without sign-in
+### Comparison
 
-- How I made sure the window had no Atrium session:
-- `GET /api/profile/17`: first status and response body:
-- `GET /profile`: first status, redirect if any, and final page:
-- What this establishes about authentication:
-- What it does not establish about authorisation:
+- Alice was authenticated, but the API did not enforce an owner-only rule.
+- The same Alice session successfully read another member's profile.
+
+## 3. Requests without sign-in
+
+- I made the check without an Atrium cookie.
+- `GET /api/profile/17` returned:
+  - `401 Unauthorized`
+  - `{"error":"You need to sign in to use this part of Atrium."}`
+- `GET /profile` returned:
+  - `302 Found`
+  - `Location: /login`
+
+### What this establishes
+
+- Authentication is required by both the profile API and HTML profile page.
+
+### What it does not establish
+
+- Authentication does not prove that a member may only read their own profile.
+- It also does not prove that every role-restricted route is protected.
 
 ## 4. Administration page and API
 
-| Account | Request path | First status | Relevant response text or JSON fields | Evidence reference |
-|---|---|---|---|---|
-| Alice | `/admin/users` | | | |
-| Alice | `/api/admin/users` | | | |
-| Morgan | `/admin/users` | | | |
-| Morgan | `/api/admin/users` | | | |
+| Account | Request | Status | Result |
+|---|---|---|---|
+| Alice | `GET /admin/users` | 403 | `Administrators only.` |
+| Alice | `GET /api/admin/users` | 200 | JSON list for IDs 17, 18 and 99 |
+| Morgan | `GET /admin/users` | 200 | Administration HTML page |
+| Morgan | `GET /api/admin/users` | 200 | Same three-account JSON list |
 
-- Which request did Morgan's page make after loading?
-- What role decision should the server make for each route?
-- Where did the observed decisions agree or differ?
+- Morgan's administration page makes `GET /api/admin/users` from `public/js/admin-users.js:3-4`.
+- The server should allow Morgan and deny Alice on both routes.
+- The HTML route correctly denied Alice.
+- The API route incorrectly returned account data to Alice.
+
+### Route decision point
+
+- `/admin/users` uses `requireAdmin`.
+- `/api/admin/users` uses only `requireAuth`.
+- A navigation link is not an authorization check because it can only hide or show a link.
 
 ## 5. Security conclusions
 
-**Profile request.** State the account, exact request, response and rule the
-server should apply. Keep any effect you did not observe conditional.
+### Profile request
 
-**Administration request.** State the account, exact request, response and
-role rule the server should apply.
+- Alice's own profile request returned `200`.
+- Changing the ID to Bob's ID returned `200` and Bob's profile fields.
+- The server needs to decide whether owner-only access is the intended rule.
+- This lab establishes cross-profile disclosure, not profile modification.
 
-**Directory comparison.** Which returned fields are already visible at
-`/directory` to a signed-in colleague? Which fields does an API add? How does
-that limit your impact claim?
+### Administration request
 
-**Evidence still missing or uncertain.** Name a check that would settle it,
-if there is one.
+- Alice received `403` from `/admin/users`.
+- The same Alice received `200` from `/api/admin/users`.
+- The API route should use `requireAdmin`, not only `requireAuth`.
 
-**Assistant or self-review.** State one claim you checked, how you checked it,
-and whether the evidence supports it.
+### Directory comparison
 
----
+- The signed-in directory already shows:
+  - Name
+  - Department
+  - Email
+  - Role
+- The profile API adds:
+  - Username
+  - Biography
+- The accounts API adds:
+  - Account IDs
+  - Usernames
+  - Account summaries
 
-## Optional, if you had time
+This limits my impact claim to information disclosure. It does not prove privilege escalation or database modification.
 
-- `GET /api/profile/4242` as Alice: status and body:
-- Which guard does each API route call in `src/routes/api.js`?
-- Which guard does the administration page call in `src/routes/admin.js`?
-- How does that source comparison explain, but not replace, your recorded
-  responses?
+### Evidence still uncertain
+
+- A profile `POST` test would be needed to determine whether cross-account profile updates are possible.
+- I did not run that test.
+
+### Review
+
+- I checked the cross-profile claim by changing only the ID from 17 to 18.
+- Alice remained the same signed-in account.
+- HTTP `200` and Bob's fields supported the missing authorization claim.
+
+## Optional checks
+
+- `GET /api/profile/4242` as Alice:
+  - `404 Not Found`
+  - `{"error":"There is no colleague with that id."}`
+- Both API routes call `requireAuth` in `src/routes/api.js`.
+- `/admin/users` calls `requireAdmin` in `src/routes/admin.js`.
+- Source explains the mismatch, while the recorded HTTP responses confirm it.
