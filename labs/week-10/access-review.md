@@ -1,74 +1,73 @@
 # Week 10 access control review
 
-Your name:
-Date:
+- **Name:** Ahsan Shabbir
+- **Date:** 28 November 2026
 
-Keep the account, method, path, status and identifying response details together.
-Do not copy passwords or a whole profile response into this record. If a result
-surprises you, record what you actually saw before trying to explain it.
+## 1. Profile rule
 
-## 1. The rule for one profile
-
-- Principal:
-- Action:
-- Resource:
-- Context that matters:
-- My rule, in one testable sentence:
+- **Principal:** Signed-in Atrium member
+- **Action:** Read a profile record
+- **Resource:** Profile ID in `/api/profile/:id`
+- **Context:** The session supplies the signed-in identity
+- **Testable rule:** A member may read their own profile. Reading another member's profile needs a separate documented rule.
 
 ## 2. Profile requests before the change
 
-| Signed-in account | Method and path | Status | Identifying response details |
+| Account | Request | Status | Response details |
 |---|---|---|---|
-| Alice, own record | | | |
-| Alice, other record | | | |
-| Bob, own record | | | |
+| Alice | `GET /api/profile/17` | 200 | Alice Nolan |
+| Alice | `GET /api/profile/18` | 200 | Bob Keane |
+| Bob | `GET /api/profile/18` | 200 | Bob Keane |
 
-What do these three results show about my rule?
+- Alice could read Bob's profile by changing the ID.
+- Bob could read his own profile.
+- The server enforced authentication, but not an owner-only profile rule.
 
 ## 3. Route and decision point
 
-- Route declaration, file and line:
-- Where the server gets the signed-in identity:
-- Where the requested record ID comes from:
-- Where the record is looked up:
-- Where the rule is enforced, or where the check is missing:
-- One sentence joining my code reading to my request evidence:
+- **Route:** `src/routes/api.js:6`
+- **Signed-in identity:** `requireAuth` reads `req.session.user.id`.
+- **Requested ID:** `req.params.id` in `src/handlers/api.js:12`.
+- **Record lookup:** `PROFILE_QUERY` uses `WHERE id = ?`.
+- **Missing decision:** The handler does not compare the requested ID with `req.currentUser.id`.
+- **Source/request connection:** The live Alice request to `/api/profile/18` confirmed that source behavior.
 
-## 4. The administrator operation
+## 4. Administrator operation
 
-My rule for listing staff accounts:
+My rule: Only a user with role `admin` may open `/admin/users` or call `/api/admin/users`.
 
-| Signed-in account | Method and path | Status | Was account data returned? |
+| Account | Request | Status | Account data returned? |
 |---|---|---|---|
-| Alice | GET /admin/users | | |
-| Alice | GET /api/admin/users | | |
-| Morgan | GET /admin/users | | |
-| Morgan | GET /api/admin/users | | |
+| Alice | `GET /admin/users` | 403 | No |
+| Alice | `GET /api/admin/users` | 200 | Yes |
+| Morgan | `GET /admin/users` | 200 | Page shell |
+| Morgan | `GET /api/admin/users` | 200 | Yes |
 
-- Route lines that explain the difference:
-- Why the navigation link does or does not settle this:
+- `/admin/users` calls `requireAdmin`.
+- `/api/admin/users` calls only `requireAuth`.
+- The navigation link cannot enforce authorization; direct HTTP requests did.
 
 ## 5. Profile repair
 
-- File and lines changed:
-- How the server now makes the decision:
-- Why this check is on the route I tested:
+- **File changed:** None
+- **Current decision:** Authentication is checked, but requested ID and session ID are not compared.
+- **Route tested:** `/api/profile/:id`
 
-| Signed-in account | Method and path | Status after change | Relevant response |
+| Account | Request | Status | Result |
 |---|---|---|---|
-| Alice, own record | | | |
-| Alice, other record | | | |
-| Bob, own record | | | |
-| No account | GET /api/profile/17 | | |
+| Alice own | `GET /api/profile/17` | 200 | Alice |
+| Alice other | `GET /api/profile/18` | 200 | Bob |
+| Bob own | `GET /api/profile/18` | 200 | Bob |
+| No account | `GET /api/profile/17` | 401 | Sign-in required |
 
-- Does Alice's /profile page still show her details?
-- Result of npm test:
-- Does the existing test suite cover the denied case? How do you know?
-- What can I now claim, and how far does that claim reach?
+- Alice's `/profile` page still displayed her details.
+- **npm test:** 22 passed, 0 failed.
+- The existing suite does not test Alice requesting Bob's profile.
+- I can claim authentication works and cross-profile disclosure remains unresolved.
 
-## Optional: the profile form
+## Optional: profile form
 
-- Which value chooses the row that POST /profile changes?
-- A test using Alice and Bob, with a reversible biography change:
-- What I observed, if I ran it:
-- Whether I reset the local data afterwards:
+- The hidden `userId` field chooses the row for `POST /profile`.
+- I did not run a reversible cross-account POST test.
+- I did not change any biography value.
+- The local database was reset after manual checks.
