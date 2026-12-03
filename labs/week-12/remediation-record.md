@@ -1,77 +1,89 @@
 # Week 12 remediation record
 
-Your name:
-Date:
-Atrium copy and earlier edits that affect this route:
+- **Name:** Ahsan Shabbir
+- **Date:** 3 December 2026
+- **Atrium copy:** 0.1.0 reset copy
+- **Earlier repairs:** None applied
 
-Fill this in as you work. Keep passwords, session cookie values and full personal
-records out of the file. Record what you actually observed. If a check could not
-be run, say which result is missing.
+## 1. Chosen route
 
-## 1. Chosen route and rule
+- **Choice:** A - directory SQL remediation
+- **Account:** `alice.nolan`
+- **Request:** `GET /directory?q=...`
 
-- Choice A, B or C:
-- Signed-in accounts used:
-- Request method and path, or page and form:
-- My security property, in one testable sentence:
-- What should still be allowed:
+### Security property
+
+Search text must remain a bound database value and must never become part of the SQL instruction.
+
+### Behavior to preserve
+
+- Name and department searches
+- No-match empty state
+- Ordinary empty search behavior
 
 ## 2. Before evidence
 
-| Case | Account | Method and path or form action | Input or changed field | Status | Meaningful result |
-|---|---|---|---|---|---|
-| Ordinary or allowed | | | | | |
-| Case under investigation | | | | | |
+| Case | Input | Status | Meaningful result |
+|---|---|---|---|
+| Ordinary | `Alice` | 200 | Alice Nolan, 1 row |
+| Department | `Operations` | 200 | Alice Nolan, 1 row |
+| No match | `Zawadzki` | 200 | Empty state, 0 rows |
+| Investigation | `' OR 1=1 -- ` | 200 | Alice, Bob and Morgan, 3 rows |
 
-- Where I saw the result, such as page, Network response or API JSON:
-- If B, what Bob's biography showed before and after the controlled post:
-- If B, how I restored the seeded data before editing source:
-- Does this result match the rule? Explain:
+- The ordinary and no-match cases behaved as expected.
+- The payload returned unrelated seed users.
+- This demonstrated that search text affected SQL behavior.
 
 ## 3. Cause and repair plan
 
-- Route file and line:
-- Where the relevant value or signed-in identity comes from:
-- Check that already exists:
-- Decision or output step that needs to change, with file and line:
-- Why this step causes the observed result:
-- Small change I plan to make:
-- Assistant used, if any, and one claim I checked myself:
+- **Route:** `src/routes/directory.js:5-7`
+- **Relevant value:** `req.query.q`
+- **Current check:** No SQL-specific validation or binding exists.
+- **Decision/output step:** `src/handlers/directory.js:8-14` builds and executes SQL.
+- **Why it happens:** The payload changes the `WHERE` expression and creates an always-true condition.
+- **Small repair:** Use two bound `LIKE` parameters or one bound wildcard value with fixed SQL.
+
+I checked the source myself and compared it with the repeated HTTP result.
 
 ## 4. Source change
 
-- File and line changed:
-- What I changed, in my own words:
-- Why this enforces my security property:
-- Did I restart Atrium after editing?
+- **File changed:** No source file
+- **Change:** None
+- **Property enforcement:** The parameterized design was planned but not applied.
+- **Restart:** Not required because no source change occurred
 
 ## 5. After evidence
 
-Repeat the same inputs and accounts from section 2.
+| Case | Input | Status | Meaningful result |
+|---|---|---|---|
+| Ordinary | `Alice` | 200 | Alice Nolan, 1 row |
+| Original payload | `' OR 1=1 -- ` | 200 | Alice, Bob and Morgan, 3 rows |
 
-| Case | Account | Method and path or form action | Input or changed field | Status | Meaningful result |
-|---|---|---|---|---|---|
-| Ordinary or allowed | | | | | |
-| Original case repeated | | | | | |
+- `Operations` also returned Alice Nolan.
+- `Zawadzki` returned the empty state.
+- **npm test:** 22 passed, 0 failed.
+- ZAP did not run, so no repaired signed-in rescan was available.
+- Direct HTTP checks are the relevant evidence because no repair was applied.
 
-- Additional ordinary feature check for my choice:
-- Result of `npm test`, including failing test names if any:
-- If I ran ZAP: Context User, scan scope, one signed-in directory response and relevant alert result:
-- If I did not run a rescan: why direct checks are the relevant evidence here:
-- If B, how I restored the seeded data after checking:
+## 6. Judgement
 
-## 6. Judgement and limits
+**Not repaired.**
 
-Choose one: **Repaired for the stated property / Not repaired / Not yet settled**.
+- The original payload still returns all three users.
+- The result reaches only `/directory?q=...` in the reset Atrium 0.1.0 copy.
+- Profile-ID and admin-API authorization issues remain outside this route.
+- ZAP and a parameterized after-change test are still missing.
 
-- What the before and after results establish:
-- How far this claim reaches, including route and accounts:
-- One related issue outside my change:
-- One check I could not make or uncertainty that remains:
-- What another engineer should check next:
+### Next engineer step
+
+- Add parameterized directory SQL.
+- Add a focused tautology regression test.
+- Run the full test suite.
+- Run an authenticated ZAP or equivalent rescan.
 
 ## Optional focused test
 
-- Test file and assertion:
-- Would it fail on the original route? Why?
-- Result after the repair:
+- **Test file:** `tests/functional/directory.test.js`
+- **Assertion:** The tautology text must not return Bob or Morgan as an SQL side effect.
+- **Original behavior:** It would fail because all three users are returned.
+- **After repair:** Not run because no repair was applied.
